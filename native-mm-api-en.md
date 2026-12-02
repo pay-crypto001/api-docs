@@ -125,22 +125,6 @@ For illustrative sample code, please refer to [https://github.com/paycrypto-com/
 
 ## MM
 
-Base path of all MM endpoints: `/api/v1/mm/customer/asset`
-
-| # | Method | Path | Description |
-| :-: | --- | --- | --- |
-| 1 | GET | `/list` | Asset code list |
-| 2 | GET | `` | Query customer asset (balance) |
-| 3 | POST | `/deposit` | Deposit asset (corporate top-up by tx_hash) |
-| 4 | GET | `/exchange-rate` | Query exchange rate |
-| 5 | GET | `/exchange/sell/receiver` | Sell receiver (payee) list; the returned `bank_acct_id` is the `receive_id` of sell |
-| 6 | POST | `/exchange/sell` | Sell crypto (crypto → fiat) |
-| 7 | GET | `/exchange/buy/whitelist-address` | Whitelist address list; the returned `address` is the receiving `address` of buy |
-| 8 | POST | `/exchange/buy` | Buy crypto (fiat → crypto, by spend amount) |
-| 9 | GET | `/exchange/history` | Exchange history (deposits / sell / buy) |
-| 10 | POST | `/exchange/order` | ⚠️ Deprecated, kept for backward compatibility |
-
-
 ### Asset code list
 
 Lists all assets supported by the MM business.
