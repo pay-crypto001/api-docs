@@ -3812,7 +3812,7 @@ events element convert string to json:
 示例：
 ```
 { 
-    "action": "card-applepay-otp",
+    "action": "depositcard-balance-insufficient",
     "events": [
         "{\"id\":\"bc76488ddda4\",\"create_time\":1585293811000,\"params\":{\"card_no\": \"23152180720000050043\"}}"
     ]
