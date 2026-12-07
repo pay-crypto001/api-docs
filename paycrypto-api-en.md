@@ -72,6 +72,7 @@
      * [7.8 Update push failure events](#Update-push-failure-events)
      * [7.9 Push Lock, Unlock, Lost, Renew PIN, Replacement card Status](#Push-Lock-Unlock-Lost-Renew-PIN-Replacement-card-Status)
      * [7.10 Push Apple Pay and Google Pay OTP](#Push-Apple-Pay-and-Google-Pay-OTP)
+     * [7.11 Push insufficient-balance card](#push-insufficient-balance-card)
 * [8.Error Codes](#error-codes)
      * [8.1 Business Logic Error Codes](#Business-Logic-Error-Codes)
      * [8.2 Identity Authentication Error Codes](#Identity-Authentication-Error-Codes)
@@ -2989,6 +2990,34 @@ events element convert string to json:
         "email": "haxxx@gmail.com",
         "otp": "111111",
         "wallet_type": "APPLE_PAY"
+    }
+}
+```
+
+### Push insufficient-balance card
+
+
+| Name | Type | Description |
+| --- | --- | --- |
+| action | String | depositcard-balance-insufficient |
+| events[n].params.card_no | String | Card ID |
+
+Example:
+```
+{
+    "action": "depositcard-balance-insufficient",
+    "events": [
+        "{\"id\":\"bc76488ddda4\",\"create_time\":1585293811000,\"params\":{\"card_no\": \"23152180720000050043\"}}"
+    ]
+}
+
+
+events element convert string to json:
+{
+    "id": "bc76488ddda4",
+    "create_time": 1585293811000,
+    "params": {
+        "card_no": "23152180720000050043"
     }
 }
 ```
