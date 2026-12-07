@@ -99,6 +99,7 @@
      - [10.10 更新推送失败的事件](#更新推送失败的事件)
      - [10.11 推送冻结、解冻、挂失、重置密码、补卡状态](#推送冻结-解冻-挂失-重置密码-补卡状态)
      - [10.12 推送Apple Pay和Google Pay OTP验证码](#推送Apple-Pay和Google-Pay-OTP验证码)
+     - [10.13 推送可用余额不足的卡](#推送可用余额不足的卡)
 - [11.错误码](#错误码)
      - [11.1 业务逻辑错误码](#业务逻辑错误码)
      - [11.2 身份权限认证错误码](#身份权限认证错误码)
@@ -3795,6 +3796,34 @@ events element convert string to json:
            "email": "haxxx@gmail.com",
            "otp": "111111", 
            "wallet_type": "APPLE_PAY"
+       }
+}
+```
+
+### 推送可用余额不足的卡
+
+
+| 名称| 类型|描述 |
+| --- | --- |--- |
+| action |String |  depositcard-balance-insufficient |
+| events[n].params.card_no |String | 卡id |
+
+
+示例：
+```
+{ 
+    "action": "card-applepay-otp",
+    "events": [
+        "{\"id\":\"bc76488ddda4\",\"create_time\":1585293811000,\"params\":{\"card_no\": \"23152180720000050043\"}}"
+    ]
+}
+
+events element convert string to json:
+{
+       "id": "bc76488ddda4",
+       "create_time": 1585293811000,
+       "params":{
+           "card_no": "23152180720000050043"
        }
 }
 ```
