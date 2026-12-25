@@ -19,6 +19,9 @@
      * [Apply for virtual account - Financial declaration](#apply-for-virtual-account---financial-declaration)
         * [Individual](#financial-declaration-individual)
         * [Corporate](#financial-declaration-corporate)
+     * [Apply for virtual account - Virtual Asset Client Questionnaire](#apply-for-virtual-account---virtual-asset-client-questionnaire)
+        * [Individual](#client-questionnaire-individual)
+        * [Corporate](#client-questionnaire-corporate)
      * [Query virtual account list](#query-virtual-account-list)
 * [Webhook](#Webhook)
      * [Event delivery and acknowledgement](#event-delivery-and-acknowledgement)
@@ -660,17 +663,17 @@ method：POST
 
 ### Apply for virtual account - Basic information
 
-Step 1 of the two-step virtual account application flow. Basic information is provided per applicant type:
+Step 1 of the three-step virtual account application flow. Basic information is provided per applicant type:
 
 | Applicant type | Endpoint | Content |
 | --- | --- | --- |
 | Individual | `POST /api/v1/mm/va/apply/basic/individual` | BASIC INFORMATION of the individual + identity/address documents |
 | Corporate | `POST /api/v1/mm/va/apply/basic/corporate` | BASIC INFORMATION of the company + business documents |
 
-- The applicant type is determined by the endpoint you call. The basic information and financial declaration steps of the same currency must use endpoints of the same applicant type.
-- **Step order**: the basic information must be submitted **before** the financial declaration of the same currency (see [Apply for virtual account - Financial declaration](#apply-for-virtual-account---financial-declaration)); calling the financial declaration first returns an error. The two steps upsert the same application record of (customer, `currency`).
+- The applicant type is determined by the endpoint you call. All three steps of the same currency must use endpoints of the same applicant type.
+- **Step order**: submit basic information first, then the financial declaration, and finally the virtual asset client questionnaire. Calling a later step before its prerequisite returns an error. All three steps upsert the same application record of (customer, `currency`).
 - **update**: calling a step again overwrites that step's data of the existing application. Only applications in status `0`-PENDING_REVIEW, `2`-REJECTED or `3`-CREATE_FAILED can be re-submitted (a successful re-submission returns the status to `0`-PENDING_REVIEW); an approved (`1`-APPROVED) application is locked and any re-submission returns an error.
-- This API only creates/updates a **local application record**; the platform ops team reviews the application after both steps are submitted, and the virtual account is created at the upstream bank after approval. Use `GET /api/v1/mm/va/list` to poll the review result and the assigned account number.
+- This API only creates/updates a **local application record**; the platform ops team reviews the application after all three steps are submitted, and the virtual account is created at the upstream bank after approval. Use `GET /api/v1/mm/va/list` to poll the review result and the assigned account number.
 
 #### Basic information (Individual)
 
@@ -828,7 +831,7 @@ Document requirements per applicant type (basic information step; source of fund
 
 ### Apply for virtual account - Financial declaration
 
-Step 2 of the two-step virtual account application flow: FINANCIAL DECLARATION — source of funds & wealth and tax declarations. It is provided per applicant type:
+Step 2 of the three-step virtual account application flow: FINANCIAL DECLARATION — source of funds & wealth and tax declarations. It is provided per applicant type:
 
 | Applicant type | Endpoint | Content |
 | --- | --- | --- |
@@ -911,9 +914,218 @@ method：POST
 - Response: see [Apply response](#apply-response) below.
 
 
+### Apply for virtual account - Virtual Asset Client Questionnaire
+
+Step 3 of the three-step virtual account application flow. The same questionnaire is required for both individual and corporate applicants; corporate applicants answer for the entity and its investment decision-makers.
+
+- **Step order**: basic information and financial declaration of the same currency and applicant type must be submitted first. The questionnaire is the final application step.
+- **update**: re-calling the endpoint replaces the complete questionnaire answer set. Submit the full `questionnaire` object, not only changed fields. The application editing rules are the same as for the previous steps.
+- Answers are stored locally in `kyc_questionnaire` and returned by the apply and list endpoints. They are not sent to the upstream bank.
+- All request and response field names use `snake_case`.
+
+| Applicant type | Endpoint |
+| --- | --- |
+| Individual | `POST /api/v1/mm/va/apply/questionnaire/individual` |
+| Corporate | `POST /api/v1/mm/va/apply/questionnaire/corporate` |
+
+#### Virtual Asset Client Questionnaire content
+
+For clients applying to trade virtual assets (VAs) with Native.
+
+For each choice question, enter one letter unless the question says otherwise. Enter monetary figures in HKD or state the currency. If completing the form for an entity, answer for the entity and its investment decision-makers.
+
+**Client details**
+
+- Full legal name.
+- Client or application reference (if known).
+
+**Investment objectives questionnaire**
+
+1. Why do you want to trade VAs? Select all that apply.
+   - `A`. Long-term investment
+   - `B`. Short-term trading
+   - `C`. Diversification
+   - `D`. Stablecoin payments or settlement
+   - `E`. Other (describe in `investment_objectives_other`)
+   - Also describe the intended use and approximate planned investment in `intended_use_and_planned_investment`.
+2. How long do you expect to hold most of these investments?
+   - `A`. Under 1 year
+   - `B`. 1 to under 3 years
+   - `C`. 3 years or more
+   - `D`. Unsure or depends on use
+   - State whether the funds could be needed within 12 months (`YES` / `NO` / `UNSURE`). If `YES` or `UNSURE`, explain in `funds_needed_explanation`.
+   - Provide approximate amounts or ranges for annual income or cash inflow, net worth and liquid assets.
+   - Provide major debts or upcoming commitments (amount and timing), or `None`.
+   - Provide current VA holdings with Native and elsewhere, or `None`; include stablecoin names and approximate values if known.
+   - Describe investment experience (products traded, years and frequency), or `None`.
+3. If a HK$100,000 VA investment fell to HK$60,000 in one month, what would you most likely do?
+   - `A`. Sell all
+   - `B`. Sell some
+   - `C`. Hold
+   - `D`. Buy more
+   - `E`. Unsure
+4. How much of your planned VA investment could you lose while still meeting essential expenses and financial commitments?
+   - `A`. None
+   - `B`. Some, up to 25%
+   - `C`. More than 25% but less than all
+   - `D`. All
+   - `E`. Unsure
+   - Optionally provide additional details about ability to bear losses.
+
+**VA Knowledge Test**
+
+Enter one answer (`A` / `B` / `C` / `D`) per question. `D` means `Unsure` in every question.
+
+1. What can happen to the price of a VA in a short period?
+   - `A`. It can fall sharply, including to zero.
+   - `B`. It cannot fall below my purchase price.
+   - `C`. It changes only when I sell.
+   - `D`. Unsure.
+2. What could happen if you send a VA to the wrong wallet address?
+   - `A`. My bank automatically reverses the transfer.
+   - `B`. The trading platform always reimburses me.
+   - `C`. I may be unable to recover it.
+   - `D`. Unsure.
+3. If there are few buyers when you want to sell a VA, what could happen?
+   - `A`. I can always sell at the last quoted price.
+   - `B`. I may have to wait or accept a lower price.
+   - `C`. The issuer must buy it back.
+   - `D`. Unsure.
+4. Does Hong Kong's Investor Compensation Fund cover losses from VA transactions?
+   - `A`. Yes, for all VA transactions.
+   - `B`. Yes, whenever I use a licensed VA trading platform.
+   - `C`. No.
+   - `D`. Unsure.
+5. What could happen if a VA trading platform experiences a technical outage?
+   - `A`. I may be temporarily unable to trade.
+   - `B`. My orders are always guaranteed to execute.
+   - `C`. My holdings automatically move to another platform.
+   - `D`. Unsure.
+
+**VA Evidence**
+
+Describe VA trading, training and work experience. Enter `None` in a required text field when there is no relevant experience.
+
+- VA trading experience: assets traded, platform or broker, date range and frequency, or `None`.
+- VA courses or training: course title, provider and completion date, or `None`.
+- VA-related work: employer, role, dates and relevant duties, or `None`.
+- Supporting documents: examples include a trading statement or history showing the client's name and trading dates, a course completion certificate, or a letter confirming VA-related duties. Upload one file in each of `supporting_document1` and `supporting_document2` using the [documents item](#documents-item) structure with `doc_type` set to `OTHER`. Do not include passwords, private keys or wallet recovery phrases.
+- Document 1: one supporting file.
+- Document 2: a second supporting file, if applicable.
+- Additional documents or explanation: list other evidence or explain if records are unavailable.
+
+**Client declaration**
+
+By setting `declaration_confirmed` to `true`, the client confirms:
+
+> I confirm that my answers and any supporting documents are accurate to the best of my knowledge. I will tell Native if my circumstances change materially. If signing for an entity, I confirm that I am authorised to do so.
+
+Provide `signature`, `declaration_date` (`DD/MM/YYYY`) and `printed_name_and_role` (name / self or authorised signatory).
+
+#### Client questionnaire (Individual)
+
+```text
+url：/api/v1/mm/va/apply/questionnaire/individual
+method：POST
+```
+
+#### Client questionnaire (Corporate)
+
+```text
+url：/api/v1/mm/va/apply/questionnaire/corporate
+method：POST
+```
+
+Both endpoints use the same request structure:
+
+| Parameter | Type | Whether Required | Description |
+| --- | --- | --- | --- |
+| currency | String | Required | Virtual account currency; must match the previous two steps |
+| questionnaire | Object | Required | Complete questionnaire answers |
+| questionnaire.full_legal_name | String | Required | Full legal name of the individual or entity |
+| questionnaire.client_application_reference | String | Optional | Client or application reference |
+| questionnaire.investment_objectives | Array[String] | Required | Multi-select: `A` / `B` / `C` / `D` / `E` |
+| questionnaire.investment_objectives_other | String | Condition when objectives contain `E` | Other investment objective |
+| questionnaire.intended_use_and_planned_investment | String | Required | Intended use and approximate amount |
+| questionnaire.expected_holding_period | Array[String] | Required | Multi-select: `A` / `B` / `C` / `D` |
+| questionnaire.funds_needed_within_dec_months | String | Required | `YES` / `NO` / `UNSURE` |
+| questionnaire.funds_needed_explanation | String | Condition when `YES` or `UNSURE` | Explanation of near-term funding need |
+| questionnaire.annual_income_or_cash_inflow | String | Required | Approximate amount or range, with currency |
+| questionnaire.net_worth | String | Required | Approximate amount or range, with currency |
+| questionnaire.liquid_assets | String | Required | Approximate amount or range, with currency |
+| questionnaire.major_debts_or_upcoming_commitments | String | Required | Amount and timing, or `None` |
+| questionnaire.current_va_holdings | String | Required | Holdings with Native and elsewhere, or `None` |
+| questionnaire.stablecoins_included | String | Optional | Stablecoin names and approximate values |
+| questionnaire.investment_experience | String | Required | Products, years and frequency, or `None` |
+| questionnaire.market_drop_response | Array[String] | Required | Multi-select: `A` / `B` / `C` / `D` / `E` |
+| questionnaire.loss_capacity | Array[String] | Required | Multi-select: `A` / `B` / `C` / `D` / `E` |
+| questionnaire.loss_capacity_details | String | Optional | Additional ability-to-bear-losses details |
+| questionnaire.knowledge_price_risk | String | Required | Knowledge test 1: `A` / `B` / `C` / `D` |
+| questionnaire.knowledge_wrong_address | String | Required | Knowledge test 2: `A` / `B` / `C` / `D` |
+| questionnaire.knowledge_liquidity_risk | String | Required | Knowledge test 3: `A` / `B` / `C` / `D` |
+| questionnaire.knowledge_investor_compensation | String | Required | Knowledge test 4: `A` / `B` / `C` / `D` |
+| questionnaire.knowledge_platform_outage | String | Required | Knowledge test 5: `A` / `B` / `C` / `D` |
+| questionnaire.va_trading_experience | String | Required | Trading evidence details, or `None` |
+| questionnaire.va_courses_or_training | String | Required | Training details, or `None` |
+| questionnaire.va_related_work | String | Required | Work experience details, or `None` |
+| questionnaire.supporting_document1 | Object | Required | First supporting file, see [documents item](#documents-item); set `doc_type` to `OTHER` |
+| questionnaire.supporting_document2 | Object | Optional | Second supporting file, using the same documents item structure |
+| questionnaire.additional_documents_or_explanation | String | Optional | Other evidence or explanation |
+| questionnaire.declaration_confirmed | Boolean | Required | Must be `true` |
+| questionnaire.signature | String | Required | Signature or typed signature |
+| questionnaire.declaration_date | String | Required | Format `DD/MM/YYYY` |
+| questionnaire.printed_name_and_role | String | Required | Name and `self` or authorised-signatory role |
+
+- Request example (individual; use the corporate endpoint and the entity's details for a corporate application):
+
+```json
+{
+    "currency": "USD",
+    "questionnaire": {
+        "full_legal_name": "John Doe",
+        "client_application_reference": "APP-2026-001",
+        "investment_objectives": ["A", "C"],
+        "intended_use_and_planned_investment": "Long-term diversified investment, approximately HKD 100,000",
+        "expected_holding_period": ["C"],
+        "funds_needed_within_dec_months": "NO",
+        "annual_income_or_cash_inflow": "HKD 500,000",
+        "net_worth": "HKD 2,000,000",
+        "liquid_assets": "HKD 800,000",
+        "major_debts_or_upcoming_commitments": "None",
+        "current_va_holdings": "None",
+        "stablecoins_included": "None",
+        "investment_experience": "Stocks, 5 years, monthly",
+        "market_drop_response": ["C"],
+        "loss_capacity": ["B"],
+        "loss_capacity_details": "Essential expenses are covered separately",
+        "knowledge_price_risk": "A",
+        "knowledge_wrong_address": "C",
+        "knowledge_liquidity_risk": "B",
+        "knowledge_investor_compensation": "C",
+        "knowledge_platform_outage": "A",
+        "va_trading_experience": "None",
+        "va_courses_or_training": "None",
+        "va_related_work": "None",
+        "supporting_document1": {
+            "doc_type": "OTHER",
+            "file_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+        },
+        "supporting_document2": null,
+        "additional_documents_or_explanation": null,
+        "declaration_confirmed": true,
+        "signature": "John Doe",
+        "declaration_date": "10/12/2026",
+        "printed_name_and_role": "John Doe / self"
+    }
+}
+```
+
+- Response: see [Apply response](#apply-response) below.
+
+
 #### Apply response
 
-All four apply endpoints (`/apply/basic/individual`, `/apply/basic/corporate`, `/apply/financial/individual`, `/apply/financial/corporate`) return the full application record after the upsert:
+All six apply endpoints (basic, financial and questionnaire for individual/corporate) return the full application record after the upsert:
 
 ```json
 {
@@ -972,6 +1184,42 @@ All four apply endpoints (`/apply/basic/individual`, `/apply/basic/corporate`, `
                 }
             ]
         },
+        "kyc_questionnaire": {
+            "full_legal_name": "John Doe",
+            "client_application_reference": "APP-2026-001",
+            "investment_objectives": ["A", "C"],
+            "intended_use_and_planned_investment": "Long-term diversified investment, approximately HKD 100,000",
+            "expected_holding_period": ["C"],
+            "funds_needed_within_dec_months": "NO",
+            "annual_income_or_cash_inflow": "HKD 500,000",
+            "net_worth": "HKD 2,000,000",
+            "liquid_assets": "HKD 800,000",
+            "major_debts_or_upcoming_commitments": "None",
+            "current_va_holdings": "None",
+            "stablecoins_included": "None",
+            "investment_experience": "Stocks, 5 years, monthly",
+            "market_drop_response": ["C"],
+            "loss_capacity": ["B"],
+            "knowledge_price_risk": "A",
+            "knowledge_wrong_address": "C",
+            "knowledge_liquidity_risk": "B",
+            "knowledge_investor_compensation": "C",
+            "knowledge_platform_outage": "A",
+            "va_trading_experience": "None",
+            "va_courses_or_training": "None",
+            "va_related_work": "None",
+            "supporting_document1": {
+                "doc_type": "OTHER",
+                "file_name": "va_123_other_c3d4e5f6a1b2.jpeg",
+                "file_base64": null,
+                "file_url": "https://xxx.s3.xxx.amazonaws.com/va_123_other_c3d4e5f6a1b2.jpeg"
+            },
+            "supporting_document2": null,
+            "declaration_confirmed": true,
+            "signature": "John Doe",
+            "declaration_date": "10/12/2026",
+            "printed_name_and_role": "John Doe / self"
+        },
         "create_time": 1768464200000,
         "update_time": 1768464200000
     }
@@ -991,17 +1239,18 @@ All four apply endpoints (`/apply/basic/individual`, `/apply/basic/corporate`, `
 |   reason   | String |        Reject / failure reason              |
 |   kyc_basic   | Object |        KYC info of the basic information step (stored locally, not sent to the bank). `documents[].file_url` is the uploaded S3 file URL and `documents[].file_name` is the server-generated file name; `file_base64` is always `null` here              |
 |   kyc_financial   | Object |        KYC info of the financial declaration step (stored locally, not sent to the bank); document fields follow the same rules as `kyc_basic`. `null` when the financial declaration step has not been submitted yet              |
+|   kyc_questionnaire   | Object |        Virtual asset client questionnaire answers, using the same structure as the questionnaire request. Each supporting document contains the server-generated `file_name` and S3 `file_url`; `file_base64` is always `null`. `null` before submission              |
 |   create_time   | long |        Creation time, `UNIX` timestamp in milliseconds              |
 |   update_time   | long |        Last update time, `UNIX` timestamp in milliseconds              |
 
-Note: only one application is kept per customer per currency. The financial declaration can only be submitted after the basic information of the same currency. Re-submitting either step while the application is `0`-PENDING_REVIEW, `2`-REJECTED or `3`-CREATE_FAILED updates that step's data and returns the status to `0`-PENDING_REVIEW; once the application is `1`-APPROVED it is locked and any re-submission returns an error.
+Note: only one application is kept per customer per currency. The three steps must be submitted in order: basic information, financial declaration, then questionnaire. Re-submitting any step while the application is `0`-PENDING_REVIEW, `2`-REJECTED or `3`-CREATE_FAILED updates that step's data and returns the status to `0`-PENDING_REVIEW; once the application is `1`-APPROVED it is locked and any re-submission returns an error.
 
-- Webhook: all four apply endpoints use the [Virtual account status event](#virtual-account-status-event) (`virtual-account-status`). Match the event by application `id` and `currency`; it reports `APPROVED`, `REJECTED` or `CREATE_FAILED`, together with the assigned account details when approved. The initial submission response is not a review result.
+- Webhook: all six apply endpoints use the [Virtual account status event](#virtual-account-status-event) (`virtual-account-status`). Match the event by application `id` and `currency`; it reports `APPROVED`, `REJECTED` or `CREATE_FAILED`, together with the assigned account details when approved. The initial submission response is not a review result.
 
 
 ### Query virtual account list
 
-Query all virtual account applications/accounts of the authenticated customer, including the review status, the KYC info of each step (`kyc_basic` / `kyc_financial`, with document file URLs) and the assigned virtual account number after approval. Typically used to poll the review result after submitting the basic information / financial declaration steps.
+Query all virtual account applications/accounts of the authenticated customer, including the review status, all three steps (`kyc_basic` / `kyc_financial` / `kyc_questionnaire`) and the assigned virtual account number after approval. Typically used to poll the review result and retrieve saved answers for editing.
 
 ```text
 url：/api/v1/mm/va/list
@@ -1083,6 +1332,42 @@ method：GET
                     }
                 ]
             },
+            "kyc_questionnaire": {
+                "full_legal_name": "John Doe",
+                "client_application_reference": "APP-2026-001",
+                "investment_objectives": ["A", "C"],
+                "intended_use_and_planned_investment": "Long-term diversified investment, approximately HKD 100,000",
+                "expected_holding_period": ["C"],
+                "funds_needed_within_dec_months": "NO",
+                "annual_income_or_cash_inflow": "HKD 500,000",
+                "net_worth": "HKD 2,000,000",
+                "liquid_assets": "HKD 800,000",
+                "major_debts_or_upcoming_commitments": "None",
+                "current_va_holdings": "None",
+                "stablecoins_included": "None",
+                "investment_experience": "Stocks, 5 years, monthly",
+                "market_drop_response": ["C"],
+                "loss_capacity": ["B"],
+                "knowledge_price_risk": "A",
+                "knowledge_wrong_address": "C",
+                "knowledge_liquidity_risk": "B",
+                "knowledge_investor_compensation": "C",
+                "knowledge_platform_outage": "A",
+                "va_trading_experience": "None",
+                "va_courses_or_training": "None",
+                "va_related_work": "None",
+                "supporting_document1": {
+                "doc_type": "OTHER",
+                "file_name": "va_123_other_c3d4e5f6a1b2.jpeg",
+                "file_base64": null,
+                "file_url": "https://xxx.s3.xxx.amazonaws.com/va_123_other_c3d4e5f6a1b2.jpeg"
+            },
+            "supporting_document2": null,
+                "declaration_confirmed": true,
+                "signature": "John Doe",
+                "declaration_date": "10/12/2026",
+                "printed_name_and_role": "John Doe / self"
+            },
             "create_time": 1768464200000,
             "update_time": 1768550600000
         },
@@ -1098,6 +1383,7 @@ method：GET
             "reason": "KYC address incomplete",
             "kyc_basic": null,
             "kyc_financial": null,
+            "kyc_questionnaire": null,
             "create_time": 1768377800000,
             "update_time": 1768464200000
         }
@@ -1119,6 +1405,7 @@ method：GET
 |   reason   | String |        Reject / failure reason              |
 |   kyc_basic   | Object |        KYC info of the basic information step (same structure as the apply response); `null` when this step has not been submitted yet              |
 |   kyc_financial   | Object |        KYC info of the financial declaration step (same structure as the apply response); `null` when this step has not been submitted yet              |
+|   kyc_questionnaire   | Object |        Questionnaire answers (same structure as the questionnaire request); `null` when this step has not been submitted yet              |
 |   create_time   | long |        Creation time, `UNIX` timestamp in milliseconds              |
 |   update_time   | long |        Last update time, `UNIX` timestamp in milliseconds              |
 
@@ -1136,7 +1423,7 @@ All non-query MM operations covered by this document have a corresponding status
 | --- | --- | --- |
 | `deposit-status` | [Deposit asset](#deposit-asset) | On-chain verification finishes and the deposit is credited or fails |
 | `exchange-status` | [Sell crypto](#sell-crypto), [Buy crypto](#buy-crypto), [Exchange order (Deprecated)](#exchange-order-deprecated) | Platform review completes and the order becomes `SUCCESS` or `FAILED` |
-| `virtual-account-status` | All four [virtual account application](#apply-for-virtual-account---basic-information) endpoints | Application review finishes with `APPROVED`, `REJECTED` or `CREATE_FAILED` |
+| `virtual-account-status` | All six [virtual account application](#apply-for-virtual-account---basic-information) endpoints | Application review finishes with `APPROVED`, `REJECTED` or `CREATE_FAILED` |
 
 A successful synchronous API response only means that the request was accepted. Use the corresponding Webhook for the asynchronous result. If the API request itself returns a non-zero `code`, the operation was not accepted and no subsequent status event should be expected for that request.
 
@@ -1306,8 +1593,10 @@ Sent when review finishes for an application created or updated through any of t
 - `POST /api/v1/mm/va/apply/basic/corporate`
 - `POST /api/v1/mm/va/apply/financial/individual`
 - `POST /api/v1/mm/va/apply/financial/corporate`
+- `POST /api/v1/mm/va/apply/questionnaire/individual`
+- `POST /api/v1/mm/va/apply/questionnaire/corporate`
 
-The basic-information and financial-declaration calls update the same application for a customer and currency. They therefore share one `virtual-account-status` event rather than producing separate individual/corporate or basic/financial event types. Re-submitting a step updates the application; the next event is sent when the new review reaches a terminal result.
+The basic-information, financial-declaration and questionnaire calls update the same application for a customer and currency. They therefore share one `virtual-account-status` event rather than producing separate event types. Re-submitting a step updates the application; the next event is sent when the new review reaches a terminal result.
 
 ```text
 action: virtual-account-status
